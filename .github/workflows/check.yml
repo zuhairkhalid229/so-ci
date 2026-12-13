@@ -1,0 +1,37 @@
+name: check
+on: [push]
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, docs/6219-ocr-pdf-output-tiers]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: zuhairkhalid229/SnapOtter
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+      - name: Use the fix branch's test on base
+        if: matrix.ref == 'main'
+        run: |
+          git fetch origin docs/6219-ocr-pdf-output-tiers
+          git checkout FETCH_HEAD -- tests/unit/features/ocr-runtime-build-contract.test.ts
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: contract test
+        continue-on-error: ${{ matrix.ref == 'main' }}
+        run: pnpm vitest run --config vitest.config.ts tests/unit/features/ocr-runtime-build-contract.test.ts
+      - name: biome on changed files
+        if: matrix.ref != 'main'
+        run: pnpm exec biome check tests/unit/features/ocr-runtime-build-contract.test.ts
+      - name: i18n parity
+        if: always() && matrix.ref != 'main'
+        run: pnpm i18n:check
+      - name: openapi still parses
+        if: always() && matrix.ref != 'main'
+        run: node -e "require('yaml').parse(require('fs').readFileSync('apps/api/src/openapi.yaml','utf8')); console.log('ok')" || node -e "require('js-yaml').load(require('fs').readFileSync('apps/api/src/openapi.yaml','utf8')); console.log('ok')"
